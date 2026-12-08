@@ -14,7 +14,7 @@ on:
 
 jobs:
   yarn-audit:
-    name: Yarn Security Audit
+    name: Shipped Dependency Audit
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -26,6 +26,10 @@ jobs:
       # Partners install only `dependencies`; dev tooling and the sample app never ship.
       - name: Audit shipped dependencies
         run: |
+          if [ "$(jq '.dependencies // {} | length' package.json)" -eq 0 ]; then
+            echo "No runtime dependencies to audit: the package ships none."
+            exit 0
+          fi
           mkdir "$RUNNER_TEMP/shipped"
           jq '{name, version, dependencies: (.dependencies // {})}' package.json > "$RUNNER_TEMP/shipped/package.json"
           cd "$RUNNER_TEMP/shipped"
@@ -70,7 +74,7 @@ jobs:
 
           FAILED_AUDITS=""
           if [ "${{ needs.yarn-audit.result }}" = "failure" ]; then
-            FAILED_AUDITS="yarn"
+            FAILED_AUDITS="shipped npm dependencies"
           fi
           if [ "${{ needs.gradle-audit.result }}" = "failure" ]; then
             FAILED_AUDITS="${FAILED_AUDITS:+$FAILED_AUDITS, }gradle"
