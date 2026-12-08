@@ -23,15 +23,15 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version-file: .nvmrc
-      # Partners install only `dependencies`; dev tooling and the sample app never ship.
+      # Partners install only `dependencies` and `optionalDependencies`; dev tooling and the sample app never ship.
       - name: Audit shipped dependencies
         run: |
-          if [ "$(jq '.dependencies // {} | length' package.json)" -eq 0 ]; then
+          if [ "$(jq '(.dependencies // {}) + (.optionalDependencies // {}) | length' package.json)" -eq 0 ]; then
             echo "No runtime dependencies to audit: the package ships none."
             exit 0
           fi
           mkdir "$RUNNER_TEMP/shipped"
-          jq '{name, version, dependencies: (.dependencies // {})}' package.json > "$RUNNER_TEMP/shipped/package.json"
+          jq '{name, version, dependencies: (.dependencies // {}), optionalDependencies: (.optionalDependencies // {})}' package.json > "$RUNNER_TEMP/shipped/package.json"
           cd "$RUNNER_TEMP/shipped"
           npm install --package-lock-only --ignore-scripts --no-audit --no-fund
           npm audit --omit=dev
