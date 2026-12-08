@@ -5,6 +5,7 @@ on:
     paths:
       - 'package.json'
       - 'yarn.lock'
+      - '.github/workflows/audit.yml'
       - 'android/*.gradle*'
       - 'android/**/*.gradle*'
   workflow_dispatch:
@@ -19,13 +20,17 @@ jobs:
       contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: Run OSV Scanner
-        uses: google/osv-scanner-action/osv-scanner-action@32d3cd482bdadfb38b186c0ad1b031902d55d932 # v2.7.1
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
-          scan-args: |-
-            --config=osv-scanner.toml
-            --lockfile=yarn.lock
-            --format=table
+          node-version-file: .nvmrc
+      # Partners install only `dependencies`; dev tooling and the sample app never ship.
+      - name: Audit shipped dependencies
+        run: |
+          mkdir "$RUNNER_TEMP/shipped"
+          jq '{name, version, dependencies: (.dependencies // {})}' package.json > "$RUNNER_TEMP/shipped/package.json"
+          cd "$RUNNER_TEMP/shipped"
+          npm install --package-lock-only --ignore-scripts --no-audit --no-fund
+          npm audit --omit=dev
 
   gradle-audit:
     name: Gradle Security Audit
@@ -70,6 +75,9 @@ jobs:
           if [ "${{ needs.gradle-audit.result }}" = "failure" ]; then
             FAILED_AUDITS="${FAILED_AUDITS:+$FAILED_AUDITS, }gradle"
           fi
+
+          gh label create "security-audit" --description "Automated security audit alert" --color "D93F0B" --force
+          gh label create "priority:high" --description "High priority" --color "B60205" --force
 
           TITLE_DATE=$(date +%Y-%m-%d)
           gh issue create \
